@@ -7,14 +7,7 @@ export default function InputSection({ onAnalyse, loading }) {
   const [focused, setFocused] = useState(false);
   const textareaRef = useRef(null);
 
-  // Auto-focus on load — judge can paste immediately
-  useEffect(() => {
-  const timer = setTimeout(() => {
-    textareaRef.current?.focus({ preventScroll: true });
-  }, 300);
-
-  return () => clearTimeout(timer);
-}, []);
+  
 
   // Canvas particles
   useEffect(() => {
@@ -114,7 +107,7 @@ export default function InputSection({ onAnalyse, loading }) {
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'flex-start',
-        padding: '5rem 1.5rem 2rem',
+        padding: '4.5rem 1.5rem 2rem',
         position: 'relative',
         zIndex: 1,
       }}
