@@ -7,6 +7,8 @@ const analyseRoute = require('./routes/analyse');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+//fixing of cors error
+
 const allowedOrigins = [
   'http://localhost:5173',
   process.env.CLIENT_URL
