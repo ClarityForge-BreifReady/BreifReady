@@ -93,7 +93,7 @@ export default function Hero({ onStart }) {
                          boxShadow: '0 0 8px #10b981', display: 'inline-block',
                          animation: 'pulse-glow 2s infinite' }} />
           <span style={{ color: '#e94560', fontSize: '0.8rem', fontWeight: 600 }}>
-            ClarityForge · CodeCrafters India 2026 · Round 2
+            BriefReady · Complete brief in 10s · 
           </span>
         </div>
 

@@ -67,3 +67,6 @@ temp/
 *.pid
 *.seed
 *.pid.lock
+
+# Ignore UpcomingUpdates inside client
+/UpcomingUpdates/

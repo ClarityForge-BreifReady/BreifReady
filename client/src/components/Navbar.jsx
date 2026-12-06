@@ -57,7 +57,7 @@ export default function Navbar({ onReset, hasResult }) {
           border: '1px solid rgba(16,185,129,0.3)',
           color: '#10b981', fontSize: '0.78rem', fontWeight: 600,
         }}>
-          🏆 Round 2 — ClarityForge
+          🏆 AI - Ready
         </div>
       </div>
     </nav>
