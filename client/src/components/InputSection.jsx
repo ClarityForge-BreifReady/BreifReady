@@ -99,6 +99,8 @@ export default function InputSection({ onAnalyse, loading }) {
     ? '#f59e0b'
     : '#94a3b8';
 
+  //fix
+
   return (
     <div
       style={{
