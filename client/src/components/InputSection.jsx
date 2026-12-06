@@ -252,15 +252,14 @@ export default function InputSection({ onAnalyse, loading }) {
             style={{
               background: 'none',
               border: 'none',
-              color: '#533483',
-              fontSize: '0.8rem',
+              color: '#fcfbfc',
+              fontSize: '1rem',
               cursor: 'pointer',
-              textDecoration: 'underline',
               fontFamily: 'inherit',
               transition: 'color 0.2s',
             }}
             onMouseEnter={e => e.target.style.color = '#e94560'}
-            onMouseLeave={e => e.target.style.color = '#533483'}
+            onMouseLeave={e => e.target.style.color = '#fcfbfc'}
           >
             ⚡ Load example request
           </button>
