@@ -1,3 +1,4 @@
+
 import { useState, useRef, useEffect } from 'react';
 import Navbar from './components/Navbar';
 import InputSection from './components/InputSection';
@@ -12,13 +13,23 @@ export default function App() {
   useEffect(() => {
     if (result && resultRef.current) {
       setTimeout(() => {
-        resultRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        resultRef.current.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start'
+        });
       }, 100);
     }
   }, [result]);
 
   return (
-    <div style={{ minHeight: '100vh', overflowX: 'hidden' }}>
+    <div
+      style={{
+        minHeight: '100vh',
+        width: '100%',
+        overflowX: 'hidden',
+        position: 'relative'
+      }}
+    >
       <canvas id="bg-canvas" />
 
       <Navbar onReset={reset} hasResult={!!result} />
@@ -44,20 +55,7 @@ export default function App() {
         }}>
           {error}
           <br />
-          <button
-            onClick={reset}
-            style={{
-              marginTop: '0.75rem',
-              background: 'none',
-              border: '1px solid rgba(239,68,68,0.4)',
-              color: '#ef4444',
-              padding: '6px 16px',
-              borderRadius: 8,
-              cursor: 'pointer',
-              fontFamily: 'inherit',
-              fontSize: '0.85rem',
-            }}
-          >
+          <button onClick={reset}>
             Try again
           </button>
         </div>
@@ -68,8 +66,6 @@ export default function App() {
           <BriefOutput result={result} onReset={reset} />
         </div>
       )}
-
-      
     </div>
   );
 }
