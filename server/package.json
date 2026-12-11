@@ -1,10 +1,12 @@
 {
   "name": "briefready-server",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "main": "index.js",
+  "engines": { "node": ">=18" },
   "scripts": {
     "start": "node index.js",
-    "dev": "nodemon index.js"
+    "dev": "nodemon index.js",
+    "test": "node --test test/sectionStream.test.js test/normalize.test.js test/sanitize.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
