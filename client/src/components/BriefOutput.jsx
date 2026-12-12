@@ -1,241 +1,290 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import toast from 'react-hot-toast';
 import BriefCard from './BriefCard';
 import Checklist from './Checklist';
 import QuestionList from './QuestionList';
+import EmptyState from './EmptyState';
+import { SkeletonCards, SkeletonLine } from './Skeleton';
+import { ClarityRing, RiskMeter, useCountUp } from './Meters';
+import { listVariants } from '../utils/motion';
 import { copyToClipboard, formatBriefAsText } from '../utils/copyToClipboard';
+import { briefToMarkdown, downloadText, slugify, printBrief } from '../utils/exporters';
 
 const TABS = [
-  { id: 'confirmed', label: '✅ Confirmed',  color: '#10b981' },
-  { id: 'unclear',   label: '⚠️ Unclear',    color: '#f59e0b' },
-  { id: 'missing',   label: '❌ Missing',     color: '#ef4444' },
-  { id: 'checklist', label: '📋 Checklist',   color: '#533483' },
-  { id: 'questions', label: '❓ Questions',   color: '#e94560' },
+  { id: 'confirmed', label: 'Confirmed', icon: '✅', color: '#10b981' },
+  { id: 'unclear', label: 'Unclear', icon: '⚠️', color: '#f59e0b' },
+  { id: 'missing', label: 'Missing', icon: '❌', color: '#ef4444' },
+  { id: 'checklist', label: 'Checklist', icon: '📋', color: '#a78bfa' },
+  { id: 'questions', label: 'Questions', icon: '❓', color: '#e94560' },
 ];
 
-export default function BriefOutput({ result, onReset }) {
-  const [activeTab, setActiveTab] = useState('confirmed');
+const INFO = {
+  confirmed: ['Confirmed requirements', 'Stated explicitly in the request and quoted from it. Click any text to edit.'],
+  unclear: ['Unclear items', 'Mentioned but ambiguous. Needs the client to clarify before work starts.'],
+  missing: ['Missing decisions', 'Not mentioned at all. Resolve these before you start building.'],
+  checklist: ['Deliverables checklist', 'Tick items off, and click any text to edit it.'],
+  questions: ['Questions for the client', 'Ordered by impact. Copy them straight into an email.'],
+};
+
+const EMPTY = {
+  confirmed: ['🔍', 'Nothing could be confirmed', 'The request does not state anything concrete enough to quote. Add specifics (pages, features, dates) and generate again.'],
+  unclear: ['✨', 'Nothing ambiguous found', 'Every stated requirement was specific enough.'],
+  missing: ['🎉', 'No missing decisions flagged', 'The request appears to cover the key decisions.'],
+  checklist: ['📋', 'No checklist items', 'No deliverables could be derived from this request.'],
+  questions: ['💬', 'No questions needed', 'Nothing important is left to ask the client.'],
+};
+
+function CountCard({ label, icon, count, color, ready, onClick }) {
+  const shown = useCountUp(count);
+  return (
+    <button className="count-card" onClick={onClick} style={{ background: `${color}12`, border: `1px solid ${color}30` }}>
+      <strong style={{ color }}>{ready ? shown : '—'}</strong>
+      <span>{icon} {label}</span>
+    </button>
+  );
+}
+
+export default function BriefOutput({
+  brief, phase, received, missingSections, statusMsg, error, originalRequest, historySaved,
+  onUpdate, onCancel, onRetry, onHome,
+}) {
+  const [active, setActive] = useState('confirmed');
   const [showOriginal, setShowOriginal] = useState(false);
+  const tabRefs = useRef({});
 
-  const riskColor = result.riskLevel === 'high' ? '#ef4444'
-                  : result.riskLevel === 'medium' ? '#f59e0b' : '#10b981';
+  const streaming = phase === 'streaming';
+  const done = phase === 'done';
+  const failed = phase === 'error';
+  const has = (k) => received.includes(k);
+  const list = (k) => (Array.isArray(brief?.[k]) ? brief[k] : []);
 
-  const counts = {
-    confirmed: result.confirmed?.length || 0,
-    unclear:   result.unclear?.length   || 0,
-    missing:   result.missing?.length   || 0,
+  const c = list('confirmed').length;
+  const u = list('unclear').length;
+  const m = list('missing').length;
+  const scoreReady = has('confirmed') && has('unclear') && has('missing');
+  const score = scoreReady && c + u + m > 0 ? Math.round((c / (c + u + m)) * 100) : null;
+  const canExport = done && brief;
+  const nextIdx = TABS.findIndex((t) => !has(t.id));
+  const tab = TABS.find((t) => t.id === active) || TABS[0];
+
+  const exportMd = () => {
+    downloadText(`${slugify(brief.projectTitle)}-brief.md`, briefToMarkdown(brief, originalRequest));
+    toast.success('Markdown file downloaded');
+  };
+  const exportPdf = () => {
+    toast('In the print dialog, choose “Save as PDF”.', { icon: '🖨️' });
+    setTimeout(() => printBrief(brief.projectTitle), 400);
+  };
+
+  const onTabKey = (e, idx) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const next = (idx + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length;
+    setActive(TABS[next].id);
+    tabRefs.current[TABS[next].id]?.focus();
+  };
+
+  const renderPanel = () => {
+    const items = list(active);
+    if (!has(active)) {
+      if (streaming) return <SkeletonCards count={3} />;
+      return (
+        <EmptyState
+          icon="⏳"
+          title="This section was not generated"
+          text="The response ended before this part was ready. Try again to get the full brief."
+          action={onRetry ? { label: 'Retry', onClick: onRetry } : null}
+        />
+      );
+    }
+    if (items.length === 0) {
+      const [icon, title, text] = EMPTY[active];
+      return <EmptyState icon={icon} title={title} text={text} />;
+    }
+    if (active === 'checklist') return <Checklist items={items} onChange={(i, patch) => onUpdate('checklist', i, patch)} />;
+    if (active === 'questions')
+      return <QuestionList items={items} title={brief.projectTitle} onChange={(i, patch) => onUpdate('questions', i, patch)} />;
+    return (
+      <motion.div className="card-list" variants={listVariants} initial="hidden" animate="show">
+        {items.map((item, i) => (
+          <BriefCard
+            key={`${active}-${i}`}
+            item={item}
+            type={active}
+            onChange={(patch) => onUpdate(active, i, { ...patch, edited: true })}
+          />
+        ))}
+      </motion.div>
+    );
   };
 
   return (
-    <div style={{ maxWidth: 900, margin: '0 auto', padding: '1rem 1rem 4rem' }}>
-
-      {/* Project header */}
-      <div className="glass" style={{ padding: '1.5rem 2rem', marginBottom: '1.5rem',
-                                       animation: 'fadeInUp 0.5s ease' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between',
-                      alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
-          <div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)',
-                          textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>
-              Generated Brief
-            </div>
-            <h2 style={{ fontSize: '1.4rem', fontWeight: 800, marginBottom: 6 }}>
-              {result.projectTitle || 'Project Brief'}
-            </h2>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem',
-                        lineHeight: 1.6, maxWidth: 600 }}>
-              {result.summary}
-            </p>
-          </div>
-
-          {/* Risk badge */}
-          <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)',
-                          marginBottom: 4, textTransform: 'uppercase' }}>Risk Level</div>
-            <div style={{
-              padding: '8px 20px', borderRadius: 10,
-              background: `${riskColor}15`, border: `1px solid ${riskColor}40`,
-              color: riskColor, fontWeight: 800, fontSize: '1rem',
-              textTransform: 'uppercase',
-            }}>
-              {result.riskLevel}
-            </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)',
-                          maxWidth: 140, marginTop: 4, lineHeight: 1.4 }}>
-              {result.riskReason}
-            </div>
-          </div>
+    <div className="brief-view">
+      {failed && (
+        <div className="error-banner" role="alert">
+          <span>{error || 'The analysis was interrupted.'} Showing what was generated so far.</span>
+          {onRetry && <button className="mini-btn" onClick={onRetry}>Retry</button>}
         </div>
-
-        {/* Summary stats */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)',
-                      gap: '1rem', marginTop: '1.5rem' }}>
-          {[
-            { label: 'Confirmed', count: counts.confirmed, color: '#10b981', icon: '✅' },
-            { label: 'Unclear',   count: counts.unclear,   color: '#f59e0b', icon: '⚠️' },
-            { label: 'Missing',   count: counts.missing,   color: '#ef4444', icon: '❌' },
-          ].map(s => (
-            <div key={s.label} style={{
-              background: `${s.color}10`, border: `1px solid ${s.color}25`,
-              borderRadius: 10, padding: '0.75rem 1rem', textAlign: 'center',
-              cursor: 'pointer', transition: 'all 0.2s',
-            }}
-            onClick={() => setActiveTab(s.label.toLowerCase())}
-            onMouseEnter={e => e.currentTarget.style.transform='scale(1.03)'}
-            onMouseLeave={e => e.currentTarget.style.transform='scale(1)'}>
-              <div style={{ fontSize: '1.6rem', fontWeight: 900, color: s.color }}>
-                {s.count}
-              </div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                {s.icon} {s.label}
-              </div>
-            </div>
-          ))}
+      )}
+      {done && missingSections.length > 0 && (
+        <div className="warn-banner" role="alert">
+          <span>The AI response was cut off, so some sections are missing.</span>
+          {onRetry && <button className="mini-btn" onClick={onRetry}>Retry</button>}
         </div>
+      )}
 
-        {/* Vague terms */}
-        {result.vagueTerms?.length > 0 && (
-          <div style={{ marginTop: '1rem', padding: '0.75rem 1rem',
-                        background: 'rgba(245,158,11,0.05)',
-                        border: '1px solid rgba(245,158,11,0.2)', borderRadius: 10 }}>
-            <span style={{ fontSize: '0.8rem', color: '#f59e0b', fontWeight: 600 }}>
-              🚩 Vague terms detected:{' '}
-            </span>
-            {result.vagueTerms?.map((vt, i) => (
-              <span key={i} title={vt.suggestion} style={{
-                display: 'inline-block', margin: '2px 4px',
-                padding: '2px 10px', borderRadius: 20,
-                background: 'rgba(245,158,11,0.1)', color: '#f59e0b',
-                fontSize: '0.78rem', border: '1px solid rgba(245,158,11,0.3)',
-                cursor: 'help',
-              }}>
-                "{vt.term}"
-              </span>
-            ))}
-          </div>
+      <AnimatePresence initial={false}>
+        {streaming && (
+          <motion.div
+            key="pipeline"
+            className="pipeline glass"
+            initial={{ opacity: 0, height: 0, marginBottom: 0 }}
+            animate={{ opacity: 1, height: 'auto', marginBottom: 16 }}
+            exit={{ opacity: 0, height: 0, marginBottom: 0 }}
+          >
+            <div className="pipe-steps">
+              {TABS.map((t, i) => (
+                <div key={t.id} className={`pipe-step ${has(t.id) ? 'done' : ''}`}>
+                  <span className="pipe-dot">
+                    {has(t.id) ? '✓' : i === nextIdx ? <span className="pipe-spin" /> : i + 1}
+                  </span>
+                  {t.label}
+                </div>
+              ))}
+            </div>
+            <div className="pipe-foot">
+              <span className="muted small">{statusMsg || 'Receiving sections…'}</span>
+              <button className="mini-btn" onClick={onCancel}>Stop</button>
+            </div>
+          </motion.div>
         )}
+      </AnimatePresence>
 
-        {/* Actions */}
-        <div style={{ display: 'flex', gap: 8, marginTop: '1rem', flexWrap: 'wrap' }}>
-          <button className="copy-btn" onClick={() => copyToClipboard(formatBriefAsText(result), 'Full brief copied!')}>
-            📄 Copy Full Brief
-          </button>
-          <button className="copy-btn" onClick={() => setShowOriginal(!showOriginal)}>
-            {showOriginal ? '🔼 Hide' : '🔽 Show'} Original Request
-          </button>
-          <button className="copy-btn" onClick={onReset}>
-            🔄 New Brief
-          </button>
+      <motion.div className="glass brief-head" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
+        <div className="brief-head-main">
+          <div className="eyebrow">Generated brief</div>
+          {has('projectTitle') ? <h2>{brief.projectTitle}</h2> : <SkeletonLine w="55%" />}
+          {has('summary') ? (
+            <p className="summary">{brief.summary}</p>
+          ) : (
+            <>
+              <SkeletonLine w="92%" />
+              <SkeletonLine w="68%" />
+            </>
+          )}
         </div>
+        <div className="brief-head-meters">
+          <ClarityRing value={score} />
+          <RiskMeter level={has('riskLevel') ? brief.riskLevel : null} reason={has('riskReason') ? brief.riskReason : ''} />
+        </div>
+      </motion.div>
 
-        {/* Original request */}
-        {showOriginal && (
-          <div style={{ marginTop: '1rem', padding: '1rem',
-                        background: 'rgba(255,255,255,0.03)',
-                        border: '1px solid var(--border)', borderRadius: 10 }}>
-            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)',
-                          marginBottom: 6, textTransform: 'uppercase',
-                          letterSpacing: '0.06em' }}>Original Request</div>
-            <p style={{ fontSize: '0.9rem', lineHeight: 1.7,
-                        fontFamily: 'JetBrains Mono, monospace',
-                        color: 'var(--text-muted)' }}>
-              {result.originalRequest}
-            </p>
-          </div>
-        )}
+      <div className="counts">
+        <CountCard label="Confirmed" icon="✅" color="#10b981" count={c} ready={has('confirmed')} onClick={() => setActive('confirmed')} />
+        <CountCard label="Unclear" icon="⚠️" color="#f59e0b" count={u} ready={has('unclear')} onClick={() => setActive('unclear')} />
+        <CountCard label="Missing" icon="❌" color="#ef4444" count={m} ready={has('missing')} onClick={() => setActive('missing')} />
       </div>
 
-      {/* Tabs */}
-      <div style={{ display: 'flex', gap: 6, marginBottom: '1rem',
-                    flexWrap: 'wrap', animation: 'fadeInUp 0.5s ease 0.1s both' }}>
-        {TABS.map(tab => (
-          <button key={tab.id}
-                  className={`tab-btn ${activeTab === tab.id ? 'active' : ''}`}
-                  onClick={() => setActiveTab(tab.id)}
-                  style={activeTab === tab.id ? {
-                    background: `${tab.color}15`,
-                    borderColor: `${tab.color}50`,
-                    color: tab.color,
-                  } : {}}>
-            {tab.label}
-            {['confirmed','unclear','missing'].includes(tab.id) && (
-              <span style={{
-                marginLeft: 6, background: 'rgba(255,255,255,0.1)',
-                padding: '1px 6px', borderRadius: 20, fontSize: '0.72rem',
-              }}>
-                {counts[tab.id] || 0}
-              </span>
-            )}
+      {has('vagueTerms') && list('vagueTerms').length > 0 && (
+        <motion.div className="vague-row" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+          <span className="vague-label">🚩 Vague terms:</span>
+          {list('vagueTerms').map((v, i) => (
+            <motion.span
+              key={i}
+              className="vague-chip"
+              title={v.suggestion}
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: i * 0.05 }}
+            >
+              “{v.term}”
+            </motion.span>
+          ))}
+        </motion.div>
+      )}
+
+      <div className="action-row">
+        <button className="tool-btn" disabled={!canExport} title={canExport ? '' : 'Available when the brief is complete'}
+          onClick={() => copyToClipboard(formatBriefAsText(brief), 'Full brief copied!')}>
+          📄 Copy full brief
+        </button>
+        <button className="tool-btn" disabled={!canExport} title={canExport ? '' : 'Available when the brief is complete'} onClick={exportMd}>
+          ⬇ Markdown (.md)
+        </button>
+        <button className="tool-btn" disabled={!canExport} title={canExport ? '' : 'Available when the brief is complete'} onClick={exportPdf}>
+          🖨 PDF
+        </button>
+        <button className="tool-btn" onClick={() => setShowOriginal((s) => !s)} aria-expanded={showOriginal}>
+          {showOriginal ? '🔼 Hide' : '🔽 Show'} original request
+        </button>
+        <button className="tool-btn" onClick={onHome}>🔄 New brief</button>
+      </div>
+
+      <AnimatePresence initial={false}>
+        {showOriginal && (
+          <motion.div
+            className="orig-box"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+          >
+            <div className="eyebrow">Original request</div>
+            <p className="mono">{originalRequest}</p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {done && (
+        <p className="hint-line">
+          💡 Click any text to edit.{' '}
+          {historySaved
+            ? 'Changes are saved to History automatically and included in exports.'
+            : 'History is unavailable in this browser mode, so changes are not saved after you leave.'}
+        </p>
+      )}
+
+      <div className="tabs" role="tablist" aria-label="Brief sections">
+        {TABS.map((t, idx) => (
+          <button
+            key={t.id}
+            id={`tab-${t.id}`}
+            ref={(el) => { tabRefs.current[t.id] = el; }}
+            role="tab"
+            aria-selected={active === t.id}
+            aria-controls={`panel-${t.id}`}
+            tabIndex={active === t.id ? 0 : -1}
+            className={`tab ${active === t.id ? 'active' : ''}`}
+            style={active === t.id ? { color: t.color } : undefined}
+            onClick={() => setActive(t.id)}
+            onKeyDown={(e) => onTabKey(e, idx)}
+          >
+            {active === t.id && <motion.span layoutId="tab-underline" className="tab-underline" style={{ background: t.color }} />}
+            <span>{t.icon} {t.label}</span>
+            <span className="tab-count">{has(t.id) ? list(t.id).length : '…'}</span>
           </button>
         ))}
       </div>
 
-      {/* Tab content */}
-      <div className="glass" style={{ padding: '1.5rem', animation: 'fadeInUp 0.4s ease' }}>
-        {activeTab === 'confirmed' && (
-          <div>
-            <div className="section-title" style={{ color: '#10b981' }}>
-              ✅ Confirmed Requirements
-              <span className="badge badge-confirmed">{counts.confirmed} items</span>
-            </div>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1rem' }}>
-              These are explicitly stated in your request and cited directly.
-            </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {result.confirmed?.map((item, i) => <BriefCard key={i} item={item} type="confirmed" />)}
-            </div>
+      <AnimatePresence mode="wait">
+        <motion.section
+          key={active}
+          id={`panel-${active}`}
+          role="tabpanel"
+          aria-labelledby={`tab-${active}`}
+          className="panel glass"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.22 }}
+        >
+          <div className="panel-head">
+            <h3 style={{ color: tab.color }}>{INFO[active][0]}</h3>
+            <p>{INFO[active][1]}</p>
           </div>
-        )}
-        {activeTab === 'unclear' && (
-          <div>
-            <div className="section-title" style={{ color: '#f59e0b' }}>
-              ⚠️ Unclear Items
-              <span className="badge badge-unclear">{counts.unclear} items</span>
-            </div>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1rem' }}>
-              Mentioned but ambiguous — needs client clarification before proceeding.
-            </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {result.unclear?.map((item, i) => <BriefCard key={i} item={item} type="unclear" />)}
-            </div>
-          </div>
-        )}
-        {activeTab === 'missing' && (
-          <div>
-            <div className="section-title" style={{ color: '#ef4444' }}>
-              ❌ Missing Decisions
-              <span className="badge badge-missing">{counts.missing} items</span>
-            </div>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1rem' }}>
-              These are not mentioned at all — critical gaps before work can begin.
-            </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {result.missing?.map((item, i) => <BriefCard key={i} item={item} type="missing" />)}
-            </div>
-          </div>
-        )}
-        {activeTab === 'checklist' && (
-          <div>
-            <div className="section-title" style={{ color: '#533483' }}>
-              📋 Deliverables Checklist
-            </div>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1rem' }}>
-              All tasks and deliverables. Click to check off, click text to edit.
-            </p>
-            <Checklist items={result.checklist || []} />
-          </div>
-        )}
-        {activeTab === 'questions' && (
-          <div>
-            <div className="section-title" style={{ color: '#e94560' }}>
-              ❓ Client Questions
-            </div>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', marginBottom: '1rem' }}>
-              Copy these and send directly to your client. Ordered by impact.
-            </p>
-            <QuestionList questions={result.questions || []} />
-          </div>
-        )}
-      </div>
+          {renderPanel()}
+        </motion.section>
+      </AnimatePresence>
     </div>
   );
 }

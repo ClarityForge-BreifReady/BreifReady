@@ -1,65 +1,52 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
-export default function Navbar({ onReset, hasResult }) {
+const STATUS = {
+  checking: { cls: 'idle', label: 'Connecting…' },
+  waking: { cls: 'warn', label: 'Server waking up (~30s)' },
+  ready: { cls: 'ok', label: 'AI ready' },
+  offline: { cls: 'bad', label: 'Server unreachable' },
+};
+
+export default function Navbar({ serverStatus, hasBrief, historyCount, onHome, onOpenHistory }) {
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    const handler = () => setScrolled(window.scrollY > 20);
-    window.addEventListener('scroll', handler);
-    return () => window.removeEventListener('scroll', handler);
+    const onScroll = () => setScrolled(window.scrollY > 10);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  return (
-    <nav style={{
-      position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100,
-      padding: '0 2rem',
-      height: '64px',
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      background: scrolled ? 'rgba(15,15,26,0.95)' : 'transparent',
-      backdropFilter: scrolled ? 'blur(20px)' : 'none',
-      borderBottom: scrolled ? '1px solid rgba(255,255,255,0.06)' : 'none',
-      transition: 'all 0.3s ease',
-    }}>
-      {/* Logo */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}
-           onClick={onReset}>
-        <div style={{
-          width: 36, height: 36, borderRadius: '10px',
-          background: 'linear-gradient(135deg, #e94560, #533483)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: '1.1rem', fontWeight: 900, color: 'white',
-          boxShadow: '0 0 20px rgba(233,69,96,0.4)',
-        }}>B</div>
-        <span style={{ fontWeight: 800, fontSize: '1.1rem', letterSpacing: '-0.02em' }}>
-          Brief<span style={{ color: '#e94560' }}>Ready</span>
-        </span>
-      </div>
+  const st = STATUS[serverStatus] || STATUS.checking;
 
-      {/* Nav items */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-        {hasResult && (
-          <button onClick={onReset} style={{
-            background: 'rgba(233,69,96,0.1)',
-            border: '1px solid rgba(233,69,96,0.3)',
-            color: '#e94560', padding: '8px 20px',
-            borderRadius: '10px', cursor: 'pointer',
-            fontSize: '0.875rem', fontWeight: 600,
-            transition: 'all 0.2s',
-          }}
-          onMouseEnter={e => e.target.style.background = 'rgba(233,69,96,0.2)'}
-          onMouseLeave={e => e.target.style.background = 'rgba(233,69,96,0.1)'}>
-            ← New Brief
+  return (
+    <header className={`nav ${scrolled ? 'nav-scrolled' : ''}`}>
+      <button className="nav-logo" onClick={onHome} aria-label="BriefReady home">
+        <span className="logo-mark">B</span>
+        <span className="logo-text">
+          Brief<span>Ready</span>
+        </span>
+      </button>
+
+      <div className="nav-right">
+        {hasBrief && (
+          <button className="nav-btn" onClick={onHome}>
+            ← New brief
           </button>
         )}
-        <div style={{
-          padding: '6px 14px', borderRadius: '20px',
-          background: 'rgba(16,185,129,0.1)',
-          border: '1px solid rgba(16,185,129,0.3)',
-          color: '#10b981', fontSize: '0.78rem', fontWeight: 600,
-        }}>
-          🏆 AI - Ready
+        <button className="nav-btn" onClick={onOpenHistory} aria-label="Open saved briefs">
+          🕘 History
+          {historyCount > 0 && (
+            <span key={historyCount} className="count-badge">
+              {historyCount}
+            </span>
+          )}
+        </button>
+        <div className={`status-pill ${st.cls}`} role="status" aria-live="polite">
+          <i />
+          <span>{st.label}</span>
         </div>
       </div>
-    </nav>
+    </header>
   );
 }

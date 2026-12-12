@@ -1,71 +1,146 @@
-
-import { useState, useRef, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import ParticleBackground from './components/ParticleBackground';
 import Navbar from './components/Navbar';
 import InputSection from './components/InputSection';
-import BriefOutput from './components/BriefOutput';
 import Loader from './components/Loader';
+import BriefOutput from './components/BriefOutput';
+import HistoryPanel from './components/HistoryPanel';
+import PrintableBrief from './components/PrintableBrief';
 import { useAnalyse } from './hooks/useAnalyse';
+import { useHistory } from './hooks/useHistory';
+import { useDraft } from './hooks/useDraft';
+import { useServerStatus } from './hooks/useServerStatus';
+import { pageVariants } from './utils/motion';
+
+const page = { variants: pageVariants, initial: 'initial', animate: 'animate', exit: 'exit' };
 
 export default function App() {
-  const { loading, result, error, analyse, reset } = useAnalyse();
-  const resultRef = useRef(null);
+  const server = useServerStatus();
+  const session = useAnalyse();
+  const history = useHistory();
+  const [draft, setDraft] = useDraft();
+  const [historyOpen, setHistoryOpen] = useState(false);
+
+  const { phase, brief, briefId, originalRequest, analyse, reset, cancel } = session;
+  const { upsert } = history;
+
+  const view =
+    phase === 'connecting'
+      ? 'loading'
+      : phase === 'streaming' || phase === 'done' || (phase === 'error' && brief)
+      ? 'brief'
+      : 'input';
+  const busy = phase === 'connecting' || phase === 'streaming';
+
+  // Auto-save every finished (and later edited) brief
+  useEffect(() => {
+    if (phase !== 'done' || !brief || !briefId) return undefined;
+    const timer = setTimeout(() => {
+      upsert({
+        id: briefId,
+        title: brief.projectTitle || 'Untitled project',
+        request: originalRequest,
+        brief,
+        updatedAt: Date.now(),
+      });
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [phase, brief, briefId, originalRequest, upsert]);
 
   useEffect(() => {
-    if (result && resultRef.current) {
-      setTimeout(() => {
-        resultRef.current.scrollIntoView({
-          behavior: 'smooth',
-          block: 'start'
-        });
-      }, 100);
-    }
-  }, [result]);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [view]);
+
+  const handleSubmit = useCallback(() => {
+    const text = draft.trim();
+    if (text) analyse(text);
+  }, [draft, analyse]);
+
+  const handleHome = useCallback(() => {
+    if (view === 'loading') cancel();
+    else if (view === 'brief') {
+      reset();
+      setDraft('');
+    } else window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [view, cancel, reset, setDraft]);
+
+  const closeHistory = useCallback(() => setHistoryOpen(false), []);
 
   return (
-    <div
-      style={{
-        minHeight: '100vh',
-        width: '100%',
-        overflowX: 'hidden',
-        position: 'relative'
-      }}
-    >
-      <canvas id="bg-canvas" />
+    <>
+      <div className="screen-only app-shell">
+        <ParticleBackground />
+        <Navbar
+          serverStatus={server}
+          hasBrief={view === 'brief'}
+          historyCount={history.entries.length}
+          onHome={handleHome}
+          onOpenHistory={() => setHistoryOpen(true)}
+        />
 
-      <Navbar onReset={reset} hasResult={!!result} />
+        <main className="main">
+          <AnimatePresence mode="wait">
+            {view === 'input' && (
+              <motion.div key="input" {...page}>
+                <InputSection
+                  value={draft}
+                  onChange={setDraft}
+                  onSubmit={handleSubmit}
+                  error={phase === 'error' ? session.error : null}
+                  onDismissError={session.clearError}
+                  serverStatus={server}
+                />
+              </motion.div>
+            )}
+            {view === 'loading' && (
+              <motion.div key="loading" {...page}>
+                <Loader slow={session.slow} onCancel={cancel} />
+              </motion.div>
+            )}
+            {view === 'brief' && (
+              <motion.div key="brief" {...page}>
+                <BriefOutput
+                  brief={brief}
+                  phase={phase}
+                  received={session.received}
+                  missingSections={session.missingSections}
+                  statusMsg={session.statusMsg}
+                  error={session.error}
+                  originalRequest={originalRequest}
+                  historySaved={history.storageOk}
+                  onUpdate={session.updateItem}
+                  onCancel={cancel}
+                  onRetry={session.retry}
+                  onHome={handleHome}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </main>
 
-      {!loading && !result && (
-        <InputSection onAnalyse={analyse} loading={loading} />
-      )}
+        <footer className="foot">
+          Your request is sent to Groq&apos;s AI API for analysis and is not stored on BriefReady&apos;s server. Saved
+          briefs live only in this browser.
+        </footer>
 
-      {loading && <Loader />}
+        <HistoryPanel
+          open={historyOpen}
+          entries={history.entries}
+          activeId={briefId}
+          busy={busy}
+          storageOk={history.storageOk}
+          onClose={closeHistory}
+          onOpen={(entry) => {
+            session.loadBrief(entry);
+            setHistoryOpen(false);
+          }}
+          onDelete={history.remove}
+          onClear={history.clear}
+        />
+      </div>
 
-      {error && !loading && (
-        <div style={{
-          maxWidth: 600,
-          margin: '2rem auto',
-          padding: '1rem 2rem',
-          background: 'rgba(239,68,68,0.1)',
-          border: '1px solid rgba(239,68,68,0.3)',
-          borderRadius: 12,
-          color: '#ef4444',
-          textAlign: 'center',
-          position: 'relative',
-          zIndex: 1,
-        }}>
-          {error}
-          <br />
-          <button onClick={reset}>
-            Try again
-          </button>
-        </div>
-      )}
-
-      {result && (
-        <div ref={resultRef}>
-          <BriefOutput result={result} onReset={reset} />
-        </div>
-      )}
-    </div>
+      {phase === 'done' && brief && <PrintableBrief brief={brief} originalRequest={originalRequest} />}
+    </>
   );
 }
