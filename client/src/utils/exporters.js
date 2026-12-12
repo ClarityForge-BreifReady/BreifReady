@@ -1,8 +1,6 @@
 const cell = (s) =>
-  String(s ?? '')
-    .replace(/\r?\n/g, ' ')
-    .replace(/\|/g, '\\|')
-    .trim() || '—';
+  (Array.isArray(s) ? s.join('; ') : String(s ?? '')).replace(/\r?\n/g, ' ').replace(/\|/g, '\\|').trim() || '—';
+const COV = { covered: '✅ settled', partial: '◐ partly settled', missing: '❌ not mentioned' };
 
 export function slugify(text) {
   return (
@@ -20,72 +18,58 @@ export function slugify(text) {
 export function briefToMarkdown(brief, originalRequest = '') {
   const b = brief || {};
   const list = (k) => (Array.isArray(b[k]) ? b[k] : []);
-  const L = [];
+  const table = (title, head, rows, empty) => {
+    const out = [`## ${title}`, ''];
+    if (rows.length) {
+      out.push(`| # | ${head.join(' | ')} |`, `|---|${head.map(() => '---').join('|')}|`);
+      rows.forEach((r, i) => out.push(`| ${i + 1} | ${r.map(cell).join(' | ')} |`));
+    } else out.push(empty);
+    out.push('');
+    return out;
+  };
 
-  L.push(`# ${b.projectTitle || 'Project Brief'}`, '');
-  L.push(
-    `**Risk level:** ${String(b.riskLevel || 'n/a').toUpperCase()}${b.riskReason ? ` — ${b.riskReason}` : ''}`,
-    ''
-  );
+  const L = [`# ${b.projectTitle || 'Project Brief'}`, ''];
+  L.push(`**Risk level:** ${String(b.riskLevel || 'n/a').toUpperCase()}${b.riskReason ? ` — ${b.riskReason}` : ''}`);
+  if (b.projectType) L.push(`**Project type:** ${b.projectType}`);
+  L.push('');
   if (b.summary) L.push(`> ${b.summary}`, '');
 
-  L.push('## Confirmed requirements', '');
-  if (list('confirmed').length) {
-    L.push('| # | Requirement | Source quote | Category |', '|---|---|---|---|');
-    list('confirmed').forEach((x, i) =>
-      L.push(`| ${i + 1} | ${cell(x.item)} | ${x.source ? `"${cell(x.source)}"` : '—'} | ${cell(x.category)} |`)
-    );
-  } else L.push('_Nothing could be confirmed from the request as written._');
-  L.push('');
+  if (list('coverage').length)
+    L.push(...table('What the request settles', ['Area', 'Status', 'Note'], list('coverage').map((x) => [x.area, COV[x.status] || x.status, x.note]), ''));
 
-  L.push('## Unclear items', '');
-  if (list('unclear').length) {
-    L.push('| # | Item | Why it is unclear | Suggested clarification |', '|---|---|---|---|');
-    list('unclear').forEach((x, i) =>
-      L.push(`| ${i + 1} | ${cell(x.item)} | ${cell(x.reason)} | ${cell(x.suggestion)} |`)
-    );
-  } else L.push('_None._');
-  L.push('');
-
-  L.push('## Missing decisions', '');
-  if (list('missing').length) {
-    L.push('| # | Missing decision | Impact | Priority |', '|---|---|---|---|');
-    list('missing').forEach((x, i) =>
-      L.push(`| ${i + 1} | ${cell(x.item)} | ${cell(x.impact)} | ${cell(x.priority)} |`)
-    );
-  } else L.push('_None._');
-  L.push('');
+  L.push(...table('Confirmed requirements', ['Requirement', 'Source quote', 'Done when'],
+    list('confirmed').map((x) => [x.item, x.source ? `"${x.source}"` : '', x.acceptance]),
+    '_Nothing could be confirmed from the request as written._'));
+  L.push(...table('Unclear items', ['Item', 'Why it is unclear', 'Possible readings', 'Ask the client'],
+    list('unclear').map((x) => [x.item, x.reason, x.interpretations, x.askClient || x.suggestion]), '_None._'));
+  L.push(...table('Missing decisions', ['Missing decision', 'Impact', 'Options to offer', 'Priority'],
+    list('missing').map((x) => [x.item, x.impact, x.options, x.priority]), '_None._'));
 
   L.push('## Deliverables checklist', '');
-  if (list('checklist').length) {
-    list('checklist').forEach((t) =>
-      L.push(`- [${t.done ? 'x' : ' '}] ${t.task}${t.status === 'tbc' ? ' _(to be confirmed)_' : ''}`)
-    );
-  } else L.push('_None._');
+  if (list('checklist').length)
+    list('checklist').forEach((t) => L.push(`- [${t.done ? 'x' : ' '}] ${t.task}${t.status === 'tbc' ? ' _(to be confirmed)_' : ''}`));
+  else L.push('_None._');
   L.push('');
 
   L.push('## Questions for the client', '');
-  if (list('questions').length) {
-    list('questions').forEach((q, i) =>
-      L.push(`${i + 1}. ${q.question}${q.priority ? ` _(${q.priority} priority)_` : ''}`)
-    );
-  } else L.push('_None._');
+  if (list('questions').length)
+    list('questions').forEach((q, i) => {
+      L.push(`${i + 1}. ${q.question}${q.priority ? ` _(${q.priority} priority)_` : ''}`);
+      if (q.answer && q.answer.trim()) L.push(`   - **Client's answer:** ${q.answer.trim().replace(/\n+/g, ' ')}`);
+    });
+  else L.push('_None._');
   L.push('');
 
   if (list('vagueTerms').length) {
     L.push('## Vague terms to define', '');
-    list('vagueTerms').forEach((v) =>
-      L.push(`- **${v.term}**${v.suggestion ? ` — ${v.suggestion}` : ''}`)
-    );
+    list('vagueTerms').forEach((v) => L.push(`- **${v.term}**${v.suggestion ? ` — ${v.suggestion}` : ''}`));
     L.push('');
   }
-
   if (originalRequest) {
     L.push('## Original request', '');
     originalRequest.split('\n').forEach((line) => L.push(`> ${line}`));
     L.push('');
   }
-
   L.push('---', '_Generated with BriefReady. Review every item before sending it to a client._', '');
   return L.join('\n');
 }
@@ -109,8 +93,6 @@ export function downloadText(filename, content, mime = 'text/markdown;charset=ut
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-// PDF = browser print pipeline + the @media print stylesheet in index.css.
-// The browser uses document.title as the default PDF file name.
 export function printBrief(title) {
   const previous = document.title;
   document.title = `BriefReady - ${title || 'Project brief'}`;

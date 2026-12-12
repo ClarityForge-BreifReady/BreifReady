@@ -20,13 +20,26 @@ function buildParams(request, stream) {
     model: MODEL,
     messages: buildMessages(request),
     temperature: 0.3,
-    max_tokens: 4000,
+    max_tokens: Number(process.env.GROQ_MAX_TOKENS) || 7000,
     stream,
   };
-  // Faster answers from the reasoning model. Set GROQ_REASONING_EFFORT=off to omit.
   const effort = process.env.GROQ_REASONING_EFFORT || 'low';
   if (effort !== 'off') params.reasoning_effort = effort;
   return params;
+}
+
+// One automatic retry on rate limits (several people testing at once)
+async function createWithRetry(groq, params, onRetry) {
+  try {
+    return await groq.chat.completions.create(params);
+  } catch (err) {
+    if ((err?.status || err?.response?.status) !== 429) throw err;
+    const raw = Number(err?.headers?.['retry-after']);
+    const waitSec = Number.isFinite(raw) && raw > 0 ? Math.min(raw, 8) : 3;
+    if (onRetry) onRetry(waitSec);
+    await new Promise((r) => setTimeout(r, waitSec * 1000));
+    return groq.chat.completions.create(params);
+  }
 }
 
 function userFacingError(err) {
@@ -41,7 +54,6 @@ function userFacingError(err) {
 
 const fail = (message) => Object.assign(new Error(message), { userFacing: true });
 
-// Standard (non-streaming) route: also used by the frontend as a fallback
 router.post('/', async (req, res) => {
   const v = sanitizeRequest(req.body?.request);
   if (!v.ok) return res.status(400).json({ error: v.error });
@@ -50,7 +62,7 @@ router.post('/', async (req, res) => {
   if (!groq) return res.status(503).json({ error: 'The AI service is not configured on the server.' });
 
   try {
-    const completion = await groq.chat.completions.create(buildParams(v.request, false));
+    const completion = await createWithRetry(groq, buildParams(v.request, false));
     const parsed = parseLooseJson(completion.choices?.[0]?.message?.content);
     if (!parsed) throw fail('The AI returned an unreadable answer. Please try again.');
     return res.json({ success: true, data: normalizeBrief(parsed, v.request), originalRequest: v.request });
@@ -60,7 +72,6 @@ router.post('/', async (req, res) => {
   }
 });
 
-// Streaming route (Server-Sent Events)
 router.post('/stream', async (req, res) => {
   const v = sanitizeRequest(req.body?.request);
   if (!v.ok) return res.status(400).json({ error: v.error });
@@ -78,7 +89,6 @@ router.post('/stream', async (req, res) => {
 
   let closed = false;
   let stream = null;
-
   const heartbeat = setInterval(() => {
     if (!closed && !res.writableEnded) res.write(': ping\n\n');
   }, 10000);
@@ -87,7 +97,7 @@ router.post('/stream', async (req, res) => {
     closed = true;
     clearInterval(heartbeat);
     try {
-      stream?.controller?.abort(); // stop paying for tokens nobody will read
+      stream?.controller?.abort();
     } catch {
       /* ignore */
     }
@@ -100,39 +110,38 @@ router.post('/stream', async (req, res) => {
 
   const sections = {};
   const extractor = createSectionStream((key, value) => {
-    const norm = normalizeSection(key, value, v.request);
-    if (norm === undefined || sections[key] !== undefined) return;
-    sections[key] = norm;
-    send('section', { key, value: norm });
+    const n = normalizeSection(key, value, v.request);
+    if (n === undefined || sections[key] !== undefined) return;
+    sections[key] = n;
+    send('section', { key, value: n });
   });
 
   try {
     send('status', { stage: 'started' });
-    stream = await groq.chat.completions.create(buildParams(v.request, true));
+    stream = await createWithRetry(groq, buildParams(v.request, true), () => send('status', { stage: 'retrying' }));
 
     let full = '';
-    let announcedThinking = false;
+    let announced = false;
     for await (const chunk of stream) {
       if (closed) return;
       const delta = chunk.choices?.[0]?.delta || {};
       if (delta.content) {
         full += delta.content;
         extractor.push(delta.content);
-      } else if (delta.reasoning && !announcedThinking) {
-        announcedThinking = true;
+      } else if (delta.reasoning && !announced) {
+        announced = true;
         send('status', { stage: 'thinking' });
       }
     }
 
-    // Reconcile: anything the incremental scanner missed, take from the full text
     const parsed = parseLooseJson(full);
     if (parsed) {
       for (const key of SECTION_ORDER) {
         if (sections[key] === undefined && parsed[key] !== undefined) {
-          const norm = normalizeSection(key, parsed[key], v.request);
-          if (norm !== undefined) {
-            sections[key] = norm;
-            send('section', { key, value: norm });
+          const n = normalizeSection(key, parsed[key], v.request);
+          if (n !== undefined) {
+            sections[key] = n;
+            send('section', { key, value: n });
           }
         }
       }
@@ -141,8 +150,7 @@ router.post('/stream', async (req, res) => {
     if (Object.keys(sections).length === 0) throw fail('The AI returned an unreadable answer. Please try again.');
 
     const missing = REQUIRED_KEYS.filter((k) => sections[k] === undefined);
-    const brief = { ...normalizeBrief({}, v.request), ...sections };
-    send('done', { brief, missing });
+    send('done', { brief: { ...normalizeBrief({}, v.request), ...sections }, missing });
   } catch (err) {
     console.error('[analyse/stream] failed:', err?.status || '', err?.message || err);
     send('error', { message: userFacingError(err) });

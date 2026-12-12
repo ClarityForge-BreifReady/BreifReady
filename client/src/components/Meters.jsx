@@ -21,28 +21,22 @@ export function useCountUp(target, duration = 900) {
   return v;
 }
 
-export function ClarityRing({ value }) {
+export function ClarityRing({ value, title }) {
   const R = 34;
   const C = 2 * Math.PI * R;
   const shown = useCountUp(value ?? 0);
   const color = value == null ? '#475569' : value >= 70 ? '#10b981' : value >= 40 ? '#f59e0b' : '#ef4444';
   const offset = value == null ? C : C * (1 - value / 100);
   return (
-    <div className="ring" title="Clarity = confirmed ÷ (confirmed + unclear + missing)">
+    <div className="ring" title={title || 'Clarity score'}>
       <svg viewBox="0 0 80 80" width="92" height="92" aria-hidden="true">
         <circle cx="40" cy="40" r={R} className="ring-track" />
-        <circle
-          cx="40"
-          cy="40"
-          r={R}
-          className="ring-bar"
-          transform="rotate(-90 40 40)"
-          style={{ stroke: color, strokeDasharray: C, strokeDashoffset: offset }}
-        />
+        <circle cx="40" cy="40" r={R} className="ring-bar" transform="rotate(-90 40 40)"
+          style={{ stroke: color, strokeDasharray: C, strokeDashoffset: offset }} />
       </svg>
       <div className="ring-text">
         <strong>{value == null ? '—' : `${shown}%`}</strong>
-        <span>clarity</span>
+        <span>ready</span>
       </div>
     </div>
   );

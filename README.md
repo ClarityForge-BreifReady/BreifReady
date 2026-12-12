@@ -12,14 +12,30 @@ The brief streams in section by section, is fully editable, exports to Markdown 
 > 30-60 seconds. The app shows a notice while it wakes up.
 
 ## Features
+**These Three are major upgrades we promised**
 - **Streaming output (SSE).** Sections appear as the model writes them; stop at any time.
+- **Export.** Markdown (.md) download and PDF (via the browser print dialog, using a dedicated print stylesheet).
+- **History.** The last 10 briefs are saved in your browser (localStorage). Reopen, edit, delete, clear.
+
+**Our other Features**
 - **Confirmed / Unclear / Missing labels** with the quoted source phrase. Each quote is checked against your
   original text and shown as "verified" or "not found in request".
 - **Editable everything.** Edit any item, tick checklist items. Edits survive tab switches and go into exports.
-- **Export.** Markdown (.md) download and PDF (via the browser print dialog, using a dedicated print stylesheet).
-- **History.** The last 10 briefs are saved in your browser (localStorage). Reopen, edit, delete, clear.
 - **Questions for the client.** Priority-ordered, one click to copy, or copy as a ready-to-send email.
 - Vague-term detection, clarity score, risk meter, draft autosave, keyboard support (Ctrl/Cmd+Enter submits).
+- **Rich analysis.** Per-requirement detail and "Done when", possible readings for unclear wording, options to
+  offer for missing decisions, a coverage grid across 8 brief areas, and highlighted quotes in the original request.
+- **Client answers.** Record the client's replies under each question. They appear in exports and history.
+- **Detailed / Compact** view, quote-verification count, project-type chip.
+- **Animated guide (Brie)** and illustrations, all optional and reduced-motion aware.
+
+### Feature flags
+`client/src/config/features.js` switches the visual extras (mascot, floating props, scan illustration,
+confetti, product info section) on or off. The core app does not depend on them.
+
+### Known limitations (add)
+- Richer analysis produces more text, so generation takes longer than a minimal brief. Sections stream in as they finish.
+- The free AI tier has rate limits; under heavy use you may see a "busy, try again" message.
 
 ## Architecture
 ```

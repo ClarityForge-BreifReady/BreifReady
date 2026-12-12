@@ -4,9 +4,16 @@ import { readEventStream } from '../utils/sse';
 import { ensureBriefShape } from '../utils/briefShape';
 
 export const SECTION_ORDER = [
-  'projectTitle', 'summary', 'confirmed', 'unclear', 'missing',
+  'projectTitle', 'projectType', 'summary', 'coverage', 'confirmed', 'unclear', 'missing',
   'checklist', 'questions', 'vagueTerms', 'riskLevel', 'riskReason',
 ];
+
+
+const STATUS_TEXT = {
+  started: 'Analysis started…',
+  thinking: 'The model is reading your request…',
+  retrying: 'The AI service is busy. Retrying in a moment…',
+};
 
 const CONNECT_TIMEOUT_MS = 90_000; // allows a free-tier cold start
 const IDLE_TIMEOUT_MS = 45_000;
@@ -108,13 +115,13 @@ export function useAnalyse() {
       await readEventStream(res, ({ event, data }) => {
         arm();
         if (event === 'status') {
-          setStatusMsg(data.stage === 'thinking' ? 'The model is reading your request…' : 'Analysis started…');
+          setStatusMsg(STATUS_TEXT[data.stage] || 'Working…');
         } else if (event === 'section') {
           applySection(data.key, data.value);
         } else if (event === 'done') {
           finished = true;
           const missing = Array.isArray(data.missing) ? data.missing : [];
-          setBrief(ensureBriefShape(data.brief));
+          setBrief((b) => ensureBriefShape({ ...data.brief, ...(b || {}) }));
           setReceived(SECTION_ORDER.filter((k) => !missing.includes(k)));
           setMissingSections(missing);
           setStatusMsg('');

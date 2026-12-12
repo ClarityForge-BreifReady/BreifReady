@@ -41,3 +41,24 @@ test('normalizeBrief survives null and non-object input', () => {
   assert.deepEqual(normalizeBrief(null, 'x').confirmed, []);
   assert.deepEqual(normalizeBrief('nonsense', 'x').missing, []);
 });
+
+test('normalizeBrief keeps the richer fields and clamps coverage', () => {
+  const out = normalizeBrief(
+    {
+      projectType: ' Website ',
+      coverage: [{ area: 'Timeline', status: 'PARTIAL', note: 'Says ASAP' }, { area: '', status: 'x' }, 'Budget'],
+      confirmed: [{ item: 'Menu', detail: 'Show dishes', source: 'a menu', acceptance: 'Dishes listed' }],
+      unclear: [{ item: 'Modern', interpretations: ['Minimal', '', 'Bold'], askClient: 'Which sites do you like?' }],
+      missing: [{ item: 'Pages', options: ['3 pages', '8 pages'], priority: 'high' }],
+      questions: [{ question: 'When?' }],
+    },
+    'a menu'
+  );
+  assert.equal(out.projectType, 'website');
+  assert.equal(out.coverage.length, 2);
+  assert.equal(out.coverage[0].status, 'partial');
+  assert.equal(out.confirmed[0].acceptance, 'Dishes listed');
+  assert.deepEqual(out.unclear[0].interpretations, ['Minimal', 'Bold']);
+  assert.equal(out.missing[0].options.length, 2);
+  assert.equal(out.questions[0].answer, '');
+});
