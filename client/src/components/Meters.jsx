@@ -42,19 +42,23 @@ export function ClarityRing({ value, title }) {
   );
 }
 
-export function RiskMeter({ level, reason }) {
+export function RiskMeter({ level, reason, pending }) {
   const pos = { low: 16, medium: 50, high: 84 }[level];
   const color = { low: '#10b981', medium: '#f59e0b', high: '#ef4444' }[level] || '#475569';
   return (
     <div className="risk">
       <div className="risk-top">
         <span className="eyebrow">Risk</span>
-        <strong style={{ color }}>{level ? level.toUpperCase() : '…'}</strong>
+        <strong style={{ color }}>{level ? level.toUpperCase() : pending ? '…' : 'N/A'}</strong>
       </div>
       <div className="risk-track">
         <span className="risk-marker" style={{ left: `${pos ?? 50}%`, background: color, opacity: level ? 1 : 0.3 }} />
       </div>
-      {reason ? <p className="risk-reason">{reason}</p> : null}
+      {reason ? (
+        <p className="risk-reason">{reason}</p>
+      ) : !level && !pending ? (
+        <p className="risk-reason">The AI did not rate the risk for this request.</p>
+      ) : null}
     </div>
   );
 }

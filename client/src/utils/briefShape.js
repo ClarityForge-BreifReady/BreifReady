@@ -7,7 +7,7 @@ export function ensureBriefShape(raw) {
   out.projectTitle = typeof b.projectTitle === 'string' && b.projectTitle ? b.projectTitle : 'Untitled project';
   out.projectType = typeof b.projectType === 'string' ? b.projectType : '';
   out.summary = typeof b.summary === 'string' ? b.summary : '';
-  out.riskLevel = ['low', 'medium', 'high'].includes(b.riskLevel) ? b.riskLevel : 'medium';
+  out.riskLevel = ['low', 'medium', 'high'].includes(b.riskLevel) ? b.riskLevel : ''; // never invent one
   out.riskReason = typeof b.riskReason === 'string' ? b.riskReason : '';
   return out;
 }

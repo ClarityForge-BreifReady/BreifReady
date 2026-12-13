@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_URL } from '../utils/api';
 import { readEventStream } from '../utils/sse';
 import { ensureBriefShape } from '../utils/briefShape';
+import { setPending, clearPending, clearSession } from '../utils/session';
+import { clearUi } from '../utils/uiState';
 
 export const SECTION_ORDER = [
   'projectTitle', 'projectType', 'summary', 'coverage', 'confirmed', 'unclear', 'missing',
   'checklist', 'questions', 'vagueTerms', 'riskLevel', 'riskReason',
 ];
-
 
 const STATUS_TEXT = {
   started: 'Analysis started…',
@@ -49,12 +50,13 @@ async function postJson(url, body, signal) {
   return res;
 }
 
-export function useAnalyse() {
-  const [phase, setPhase] = useState('idle'); // idle | connecting | streaming | done | error
-  const [brief, setBrief] = useState(null);
-  const [briefId, setBriefId] = useState(null);
-  const [originalRequest, setOriginalRequest] = useState('');
-  const [received, setReceived] = useState([]);
+// `restore` = the snapshot of the brief that was on screen before a refresh (or null).
+export function useAnalyse(restore = null) {
+  const [phase, setPhase] = useState(restore ? 'done' : 'idle'); // idle | connecting | streaming | done | error
+  const [brief, setBrief] = useState(() => (restore ? ensureBriefShape(restore.brief) : null));
+  const [briefId, setBriefId] = useState(restore ? restore.id : null);
+  const [originalRequest, setOriginalRequest] = useState(restore ? restore.request : '');
+  const [received, setReceived] = useState(restore ? SECTION_ORDER : []);
   const [missingSections, setMissingSections] = useState([]);
   const [statusMsg, setStatusMsg] = useState('');
   const [error, setError] = useState(null);
@@ -72,6 +74,10 @@ export function useAnalyse() {
     busyRef.current = true;
     cancelledRef.current = false;
     lastRequestRef.current = request;
+
+    setPending(); // so a refresh mid-generation can explain itself
+    clearSession();
+    clearUi();
 
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -112,24 +118,32 @@ export function useAnalyse() {
       const res = await postJson(`${API_URL}/api/analyse/stream`, { request }, controller.signal);
       setPhase('streaming');
       let finished = false;
-      await readEventStream(res, ({ event, data }) => {
-        arm();
-        if (event === 'status') {
-          setStatusMsg(STATUS_TEXT[data.stage] || 'Working…');
-        } else if (event === 'section') {
-          applySection(data.key, data.value);
-        } else if (event === 'done') {
-          finished = true;
-          const missing = Array.isArray(data.missing) ? data.missing : [];
-          setBrief((b) => ensureBriefShape({ ...data.brief, ...(b || {}) }));
-          setReceived(SECTION_ORDER.filter((k) => !missing.includes(k)));
-          setMissingSections(missing);
-          setStatusMsg('');
-          setPhase('done');
-        } else if (event === 'error') {
-          throw new ApiError(data.message || 'The analysis failed. Please try again.', 500, false);
-        }
-      });
+      await readEventStream(
+        res,
+        ({ event, data }) => {
+          arm();
+          if (event === 'status') {
+            setStatusMsg(STATUS_TEXT[data.stage] || 'Working…');
+          } else if (event === 'section') {
+            applySection(data.key, data.value);
+          } else if (event === 'done') {
+            finished = true;
+            const missing = Array.isArray(data.missing) ? data.missing : [];
+            const got = Array.isArray(data.received)
+              ? data.received.filter((k) => SECTION_ORDER.includes(k))
+              : SECTION_ORDER.filter((k) => !missing.includes(k));
+            // Local state wins, so edits made while later sections streamed are kept
+            setBrief((b) => ensureBriefShape({ ...data.brief, ...(b || {}) }));
+            setReceived(got);
+            setMissingSections(missing);
+            setStatusMsg('');
+            setPhase('done');
+          } else if (event === 'error') {
+            throw new ApiError(data.message || 'The analysis failed. Please try again.', 500, false);
+          }
+        },
+        arm // heartbeat pings also count as activity
+      );
       if (!finished) {
         throw new ApiError('The connection closed before the brief was complete.', 0, !gotData);
       }
@@ -176,6 +190,7 @@ export function useAnalyse() {
       clearTimeout(idleTimer);
       clearTimeout(slowTimer);
       setSlow(false);
+      clearPending();
       busyRef.current = false;
     }
   }, []);
@@ -192,6 +207,9 @@ export function useAnalyse() {
   const reset = useCallback(() => {
     cancelledRef.current = true;
     controllerRef.current?.abort();
+    clearSession();
+    clearUi();
+    clearPending();
     setPhase('idle');
     setBrief(null);
     setBriefId(null);
@@ -217,7 +235,7 @@ export function useAnalyse() {
     setPhase('done');
   }, []);
 
-  // Editing lives here (not inside tabs) so edits survive tab switches and reach exports/history
+  // Editing lives here (not inside tabs) so edits survive tab switches and reach exports, history and refresh
   const updateItem = useCallback((section, index, patch) => {
     setBrief((b) => {
       if (!b || !Array.isArray(b[section])) return b;

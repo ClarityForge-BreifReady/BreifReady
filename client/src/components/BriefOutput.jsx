@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import BriefCard from './BriefCard';
@@ -13,6 +13,7 @@ import { ClarityRing, RiskMeter, useCountUp } from './Meters';
 import { listVariants } from '../utils/motion';
 import { copyToClipboard, formatBriefAsText } from '../utils/copyToClipboard';
 import { briefToMarkdown, downloadText, slugify, printBrief } from '../utils/exporters';
+import { readUi, writeUi } from '../utils/uiState';
 
 const TABS = [
   { id: 'confirmed', label: 'Confirmed', icon: '✅', color: '#10b981' },
@@ -50,12 +51,18 @@ export default function BriefOutput({
   brief, phase, received, missingSections, statusMsg, error, originalRequest, historySaved,
   onUpdate, onCancel, onRetry, onHome,
 }) {
-  const [active, setActive] = useState('confirmed');
+  const [active, setActive] = useState(() => {
+    const t = readUi().tab;
+    return TABS.some((x) => x.id === t) ? t : 'confirmed';
+  });
   const [showOriginal, setShowOriginal] = useState(true);
-  const [compact, setCompact] = useState(false);
+  const [compact, setCompact] = useState(() => readUi().compact === true);
   const [bannerOpen, setBannerOpen] = useState(true);
   const tabRefs = useRef({});
   const tabsEl = useRef(null);
+  useEffect(() => {
+    writeUi({ tab: active, compact });
+  }, [active, compact]);
 
   const streaming = phase === 'streaming';
   const done = phase === 'done';
@@ -199,7 +206,7 @@ export default function BriefOutput({
         </div>
         <div className="brief-head-meters">
           <ClarityRing value={score} title={scoreTitle} />
-          <RiskMeter level={has('riskLevel') ? brief.riskLevel : null} reason={has('riskReason') ? brief.riskReason : ''} />
+          <RiskMeter level={has('riskLevel') ? brief.riskLevel : null} reason={has('riskReason') ? brief.riskReason : ''} pending={streaming} />
         </div>
       </motion.div>
 

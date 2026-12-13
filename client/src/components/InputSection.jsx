@@ -52,7 +52,7 @@ function useTypewriter(active) {
   return typed;
 }
 
-export default function InputSection({ value, onChange, onSubmit, error, onDismissError, serverStatus }) {
+export default function InputSection({ value, onChange, onSubmit, error, onDismissError, notice, onDismissNotice, serverStatus }) {
   const [focused, setFocused] = useState(false);
   const [tip, setTip] = useState(0);
   const ref = useRef(null);
@@ -120,13 +120,21 @@ export default function InputSection({ value, onChange, onSubmit, error, onDismi
           <span>{error}</span>
           <button className="banner-close" onClick={onDismissError} aria-label="Dismiss error">×</button>
         </motion.div>
+        
+      )}
+
+      {notice && !error && (
+        <motion.div className="warn-banner" role="status" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}>
+          <span>{notice}</span>
+          <button className="banner-close" onClick={onDismissNotice} aria-label="Dismiss notice">×</button>
+        </motion.div>
       )}
 
       <motion.div className={`input-card ${focused ? 'focused' : ''}`} variants={itemVariants}>
         <textarea
           ref={ref}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => onChange(e.target.value.slice(0, 20000))}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onKeyDown={handleKey}

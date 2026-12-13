@@ -32,7 +32,7 @@ test('normalizeBrief repairs junk, clamps enums and sorts by priority', () => {
   assert.equal(out.confirmed[0].verified, true);
   assert.equal(out.confirmed[1].verified, false);
   assert.equal(out.questions[0].question, 'Q high');
-  assert.equal(out.riskLevel, 'medium');
+  assert.equal(out.riskLevel, '');
   assert.deepEqual(out.unclear, []);
   assert.equal(out.projectTitle, 'Untitled project');
 });

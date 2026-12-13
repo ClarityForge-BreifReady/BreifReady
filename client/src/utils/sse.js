@@ -14,9 +14,9 @@ function parseBlock(block) {
   }
 }
 
-// Reads a Server-Sent Events response. We use fetch + ReadableStream (not EventSource)
-// because EventSource cannot send a POST body.
-export async function readEventStream(response, onEvent) {
+// onActivity fires for EVERY network chunk, including ": ping" heartbeats,
+// so a slow-but-alive stream is never mistaken for a dead one.
+export async function readEventStream(response, onEvent, onActivity) {
   if (!response.body) throw new Error('Streaming is not supported in this browser.');
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -25,6 +25,7 @@ export async function readEventStream(response, onEvent) {
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
+      if (onActivity) onActivity();
       buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
       let idx;
       while ((idx = buffer.indexOf('\n\n')) !== -1) {

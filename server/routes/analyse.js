@@ -150,7 +150,11 @@ router.post('/stream', async (req, res) => {
     if (Object.keys(sections).length === 0) throw fail('The AI returned an unreadable answer. Please try again.');
 
     const missing = REQUIRED_KEYS.filter((k) => sections[k] === undefined);
-    send('done', { brief: { ...normalizeBrief({}, v.request), ...sections }, missing });
+    send('done', {
+      brief: { ...normalizeBrief({}, v.request), ...sections },
+      missing,
+      received: Object.keys(sections),
+    });
   } catch (err) {
     console.error('[analyse/stream] failed:', err?.status || '', err?.message || err);
     send('error', { message: userFacingError(err) });

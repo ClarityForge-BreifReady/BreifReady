@@ -28,6 +28,10 @@ The brief streams in section by section, is fully editable, exports to Markdown 
 - **Client answers.** Record the client's replies under each question. They appear in exports and history.
 - **Detailed / Compact** view, quote-verification count, project-type chip.
 - **Animated guide (Brie)** and illustrations, all optional and reduced-motion aware.
+- **Refresh-safe.** The brief on screen (with your edits, ticks, client answers, tab and view mode) survives a page refresh in the same tab.
+  Refreshing during generation cannot resume the stream; your text is kept and a notice explains.
+- **Opening animation.** A short, skippable intro (click, any key or Skip). Plays once per tab session.
+  `?intro=off` in the URL skips it. `FEATURES.intro` in `client/src/config/features.js` removes it.
 
 ### Feature flags
 `client/src/config/features.js` switches the visual extras (mascot, floating props, scan illustration,
@@ -36,6 +40,9 @@ confetti, product info section) on or off. The core app does not depend on them.
 ### Known limitations (add)
 - Richer analysis produces more text, so generation takes longer than a minimal brief. Sections stream in as they finish.
 - The free AI tier has rate limits; under heavy use you may see a "busy, try again" message.
+- A new browser tab starts fresh (the live-session snapshot is per tab). Use History to reopen earlier briefs.
+- A generation in progress cannot be resumed after a refresh.
+- No login or demo account exists, so the "Try a sample" buttons on the first screen are the demo data.
 
 ## Architecture
 ```

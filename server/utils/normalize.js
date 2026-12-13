@@ -130,7 +130,7 @@ function normalizeSection(key, value, request) {
         .map((x) => ({ term: text(x.term || x.item, 60), foundIn: text(x.foundIn), suggestion: text(x.suggestion) }))
         .filter((x) => x.term);
     case 'riskLevel':
-      return oneOf(value, RISKS, 'medium');
+      return oneOf(value, RISKS, '');
     case 'riskReason':
       return text(value, 300);
     default:

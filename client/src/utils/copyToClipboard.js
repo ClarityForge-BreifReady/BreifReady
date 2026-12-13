@@ -17,10 +17,10 @@ export async function copyToClipboard(text, label = 'Copied!') {
       document.body.removeChild(el);
       if (!ok) throw new Error('copy failed');
     }
-    toast.success(label);
+    toast.success(label, { id: 'copy' });
     return true;
   } catch {
-    toast.error('Could not copy automatically. Please select the text and copy it manually.');
+    toast.error('Could not copy automatically. Please select the text and copy it manually.', { id: 'copy' });
     return false;
   }
 }
