@@ -220,9 +220,12 @@ export default function App() {
             <span>
               Your request is sent to Groq&apos;s AI API for analysis and is not stored on BriefReady&apos;s server. Saved
               briefs live only in this browser.
+
+              
+              Want to see Intro again ?
             </span>
             {view === 'input' && canReplay && (
-              <button type="button" className="link-btn foot-btn" onClick={replayIntro}>▶ Replay intro</button>
+              <button type="button" className="link-btn foot-btn" onClick={replayIntro}>▶ Click here</button>
             )}
           </footer>
 
